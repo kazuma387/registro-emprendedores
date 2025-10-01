@@ -70,8 +70,22 @@ export async function saveEntrepreneurData(
     const { data: result, error } = await supabase.from("entrepreneurs").insert(dbData).select("id").single()
 
     if (error) {
+      // Handle unique constraint violation for 'cedula'
+      if (error.code === '23505' && error.message.includes('cedula')) {
+        return { success: false, error: "Usuario ya cuenta con un emprendimiento registrado y no puede registarse con otro" };
+      }
       console.error("Error saving entrepreneur data:", error)
       return { success: false, error: error.message }
+    }
+
+    // If insertion is successful, update user metadata to mark as registered
+    const { error: updateUserError } = await supabase.auth.updateUser({
+      data: { has_registered: true },
+    });
+
+    if (updateUserError) {
+      // Log the error, but don't block success since the main data was saved.
+      console.error("Error updating user metadata:", updateUserError);
     }
 
     return { success: true, id: result.id }

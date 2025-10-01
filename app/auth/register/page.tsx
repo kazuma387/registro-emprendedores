@@ -42,7 +42,10 @@ export default function RegisterPage() {
         email,
         password,
         options: {
-          emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || `${window.location.origin}/admin`,
+          data: {
+            role: "user", // Set default role
+          },
+          emailRedirectTo: `${window.location.origin}/`, // Redirect to home after email confirmation
         },
       })
       if (error) throw error
@@ -66,7 +69,7 @@ export default function RegisterPage() {
         <Card className="shadow-lg">
           <CardHeader className="text-center">
             <CardTitle className="text-xl text-blue-900">Crear Cuenta</CardTitle>
-            <CardDescription>Registre una nueva cuenta administrativa</CardDescription>
+            <CardDescription>Cree una nueva cuenta para continuar</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleRegister}>

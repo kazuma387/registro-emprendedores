@@ -62,10 +62,10 @@ CREATE POLICY "Allow authenticated users to view entrepreneurs"
 ON public.entrepreneurs FOR SELECT 
 USING (auth.role() = 'authenticated');
 
--- Allow authenticated users to insert entrepreneurs
-CREATE POLICY "Allow authenticated users to insert entrepreneurs" 
+-- Allow public (anonymous) users to insert entrepreneurs
+CREATE POLICY "Allow public access to insert entrepreneurs" 
 ON public.entrepreneurs FOR INSERT 
-WITH CHECK (auth.role() = 'authenticated');
+WITH CHECK (true);
 
 -- Allow authenticated users to update entrepreneurs
 CREATE POLICY "Allow authenticated users to update entrepreneurs" 

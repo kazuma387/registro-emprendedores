@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { createClient } from "@/lib/supabase/client" // Import missing client
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -60,6 +61,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
   const [stats, setStats] = useState(initialStats) // Use initialStats
   const [isLoading, setIsLoading] = useState(false) // No longer loading initially
   const [error, setError] = useState<string | null>(null)
+  const [isSigningOut, setIsSigningOut] = useState(false)
 
   // Remove useEffect for loadData()
 
@@ -68,9 +70,16 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
   }, [entrepreneurs, searchQuery, filters])
 
   const handleSignOut = async () => {
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    router.push("/auth/login")
+    setIsSigningOut(true)
+    try {
+      const supabase = createClient()
+      await supabase.auth.signOut()
+      router.push("/")
+    } catch (error) {
+      console.error("Sign out error", error)
+    } finally {
+      setIsSigningOut(false)
+    }
   }
 
   const loadData = async () => {
@@ -357,11 +366,19 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={handleSignOut}>
-                <LogOut className="w-4 h-4 mr-2" />
-                Cerrar Sesión
-              </Button>
-              <Button asChild>
+                          <Button variant="outline" onClick={handleSignOut} disabled={isSigningOut}>
+                            {isSigningOut ? (
+                              <>
+                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
+                                Cerrando sesión...
+                              </>
+                            ) : (
+                              <>
+                                <LogOut className="w-4 h-4 mr-2" />
+                                Cerrar Sesión
+                              </>
+                            )}
+                          </Button>              <Button asChild>
                 <Link href="/registro">
                   <Plus className="w-4 h-4 mr-2" />
                   Nuevo Registro
@@ -570,7 +587,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                   </TableHeader>
                   <TableBody>
                     {filteredEntrepreneurs.map((entrepreneur) => (
-                      <TableRow key={entrepreneur.registrationNumber}>
+                      <TableRow key={entrepreneur.id}>
                         <TableCell className="font-mono text-sm">{entrepreneur.registrationNumber}</TableCell>
                         <TableCell className="font-medium">{entrepreneur.fullName}</TableCell>
                         <TableCell>{entrepreneur.cedula}</TableCell>

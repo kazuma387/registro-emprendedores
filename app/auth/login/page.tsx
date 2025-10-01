@@ -30,7 +30,7 @@ export default function LoginPage() {
         password,
       })
       if (error) throw error
-      router.push("/admin")
+      router.refresh()
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "Ocurrió un error")
     } finally {
@@ -50,7 +50,7 @@ export default function LoginPage() {
         <Card className="shadow-lg">
           <CardHeader className="text-center">
             <CardTitle className="text-xl text-blue-900">Iniciar Sesión</CardTitle>
-            <CardDescription>Ingrese sus credenciales para acceder al panel administrativo</CardDescription>
+            <CardDescription>Ingrese sus credenciales para acceder al sistema</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleLogin}>
@@ -78,7 +78,14 @@ export default function LoginPage() {
                 </div>
                 {error && <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">{error}</div>}
                 <Button type="submit" className="w-full" disabled={isLoading}>
-                  {isLoading ? "Iniciando sesión..." : "Iniciar Sesión"}
+                  {isLoading ? (
+                    <div className="flex items-center justify-center">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
+                      Iniciando sesión...
+                    </div>
+                  ) : (
+                    "Iniciar Sesión"
+                  )}
                 </Button>
               </div>
               <div className="mt-4 text-center text-sm">

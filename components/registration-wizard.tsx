@@ -171,7 +171,7 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
           onSubmit?.(formState.data as EntrepreneurData)
 
           setTimeout(() => {
-            router.push("/admin")
+            router.push("/status")
           }, 3000)
         } else {
           throw new Error(result.error || "Error al guardar los datos")
@@ -207,7 +207,7 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
               <p className="font-medium">Número de Registro:</p>
               <p className="font-mono text-success">{formState.data.registrationNumber}</p>
             </div>
-            <p className="text-sm text-muted-foreground">Será redirigido al panel administrativo en unos segundos...</p>
+            <p className="text-sm text-muted-foreground">Será redirigido a su página de estado en unos segundos...</p>
           </CardContent>
         </Card>
       </div>
