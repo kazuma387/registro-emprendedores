@@ -18,54 +18,46 @@ export async function saveEntrepreneurData(
 
     // Transform data to match database schema
     const dbData = {
-      // Step 1: Registro Único
+      user_id: user.id,
       cedula: data.cedula,
-      nombres: data.fullName.split(' ')[0] || '',
-      apellidos: data.fullName.split(' ').slice(1).join(' ') || '',
+      nombres: data.nombres,
+      apellidos: data.apellidos,
       fecha_nacimiento: data.fecha_nacimiento,
       telefono: data.telefono,
       email: data.email,
-
-      // Step 2: Datos Demográficos
       genero: data.genero,
       estado_civil: data.estado_civil,
       nivel_educativo: data.nivel_educativo,
       profesion: data.profesion || null,
-      discapacidad: data.discapacidad,
+      discapacidad: Boolean(data.discapacidad),
       tipo_discapacidad: data.tipo_discapacidad || null,
-
-      // Step 3: Ubicación Geográfica
       estado: data.estado,
       municipio: data.municipio,
       parroquia: data.parroquia,
       direccion: data.direccion,
-
-      // Step 4: Situación Legal y Operativa
+      tiene_emprendimiento: data.tiene_emprendimiento,
       situacion_legal: data.situacion_legal,
       rif: data.rif || null,
-      nombre_empresa: data.nombre_empresa || null,
+      nombre_empresa: data.commercialName || null,
+      mercantile_registry_year: data.mercantileRegistryYear,
       actividad_economica: data.actividad_economica,
       sector_economico: data.sector_economico,
       tiempo_actividad: data.tiempo_actividad,
       numero_empleados: data.numero_empleados,
-
-      // Step 5: Situación Financiera
-      has_bank_account: data.hasBankAccount,
-      has_active_credits: data.hasActiveCredits,
+      is_currently_operative: Boolean(data.isCurrentlyOperative),
+      operation_location: data.operationLocation,
+      social_networks: data.socialNetworks,
       ingresos_mensuales: data.ingresos_mensuales,
       fuente_financiamiento: data.fuente_financiamiento,
       metodo_pago: data.metodo_pago,
       banco: data.banco || null,
       numero_cuenta: data.numero_cuenta || null,
-
-      // Step 6: Evaluación de Necesidades
+      has_bank_account: Boolean(data.hasBankAccount),
+      has_active_credits: Boolean(data.hasActiveCredits),
       necesidades_capacitacion: data.necesidades_capacitacion,
       otras_necesidades: data.otras_necesidades || null,
       observaciones: data.observaciones || null,
-
-      // Metadata
-      user_id: user.id,
-    }
+    };
 
     const { data: result, error } = await supabase.from("entrepreneurs").insert(dbData).select("id").single()
 

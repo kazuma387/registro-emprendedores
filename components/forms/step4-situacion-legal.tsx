@@ -21,82 +21,86 @@ interface Step4Props {
 export function Step4SituacionLegal({ data, onDataChange, onValidationChange }: Step4Props) {
   const [currentStepErrors, setCurrentStepErrors] = useState<ValidationError[]>([])
 
-  useEffect(() => {
-    const validationErrors: ValidationError[] = []
-
-    if (data.hasEntrepreneurship === undefined) {
-      validationErrors.push({ field: "hasEntrepreneurship", message: "Debe indicar si tiene un emprendimiento" })
-    }
-
-    if (data.hasEntrepreneurship && data.isLegallyConstituted === undefined) {
-      validationErrors.push({
-        field: "isLegallyConstituted",
-        message: "Debe indicar si está constituido legalmente",
-      })
-    }
-
-    if (data.isLegallyConstituted && data.rif && !validateRIF(data.rif)) {
-      validationErrors.push({ field: "rif", message: "Formato de RIF inválido (J-12345678-1)" })
-    }
-
-    if (data.isLegallyConstituted && data.mercantileRegistryYear) {
-      const currentYear = new Date().getFullYear()
-      const year = Number.parseInt(data.mercantileRegistryYear.toString())
-      if (year < 1900 || year > currentYear) {
-        validationErrors.push({
-          field: "mercantileRegistryYear",
-          message: `El año debe estar entre 1900 y ${currentYear}`,
-        })
+    useEffect(() => {
+      const changes: Partial<EntrepreneurData> = {};
+      let needsUpdate = false;
+  
+      // 1. Sincronizar el campo de la BD `tiene_emprendimiento` con el estado de la UI `hasEntrepreneurship`
+      if (data.hasEntrepreneurship !== undefined && data.tiene_emprendimiento !== data.hasEntrepreneurship) {
+        changes.tiene_emprendimiento = data.hasEntrepreneurship;
+        needsUpdate = true;
       }
+  
+      // 2. Derivar el valor correcto para `situacion_legal`
+      let derivedSituacionLegal: string | undefined;
+      if (data.hasEntrepreneurship === false) {
+        derivedSituacionLegal = undefined; // No aplica si no hay emprendimiento
+      } else if (data.isLegallyConstituted === true) {
+        derivedSituacionLegal = "Legalmente Constituido";
+      } else if (data.isLegallyConstituted === false) {
+        derivedSituacionLegal = "Informal";
+      }
+  
+      if (data.situacion_legal !== derivedSituacionLegal) {
+        changes.situacion_legal = derivedSituacionLegal;
+        needsUpdate = true;
+      }
+  
+      // 3. Si se detectaron cambios, enviarlos al estado principal.
+      if (needsUpdate) {
+        onDataChange(changes);
+      }
+  
+      // --- LÃ³gica de ValidaciÃ³n (usa los campos de la UI) ---
+      const validationErrors: ValidationError[] = [];
+      if (data.hasEntrepreneurship === undefined) {
+        validationErrors.push({ field: "hasEntrepreneurship", message: "Debe indicar si tiene un emprendimiento" });
+      }
+      if (data.hasEntrepreneurship && data.isLegallyConstituted === undefined) {
+        validationErrors.push({
+          field: "isLegallyConstituted",
+          message: "Debe indicar si estÃ¡ constituido legalmente",
+        });
+      }
+      if (data.isLegallyConstituted && data.rif && !validateRIF(data.rif)) {
+        validationErrors.push({ field: "rif", message: "Formato de RIF invÃ¡lido (J-12345678-1)" });
+      }
+      if (!data.actividad_economica) {
+        validationErrors.push({ field: "actividad_economica", message: "La actividad econÃ³mica es requerida" });
+      }
+      if (!data.sector_economico) {
+        validationErrors.push({ field: "sector_economico", message: "El sector econÃ³mico es requerido" });
+      }
+      if (!data.tiempo_actividad) {
+        validationErrors.push({ field: "tiempo_actividad", message: "El tiempo de actividad es requerido" });
+      }
+  
+      if (JSON.stringify(validationErrors) !== JSON.stringify(currentStepErrors)) {
+        setCurrentStepErrors(validationErrors);
+        onValidationChange(validationErrors);
+      }
+    }, [data, onDataChange, onValidationChange, currentStepErrors]);
+
+  const handleInputChange = (field: keyof EntrepreneurData, value: any) => {
+    // Simply pass the change up. The useEffect will handle all derived logic.
+    const changes: Partial<EntrepreneurData> = { [field]: value };
+
+    // When toggling main questions, reset dependent fields immediately for better UX
+    if (field === 'hasEntrepreneurship' && value === false) {
+        changes.isLegallyConstituted = undefined;
+        changes.commercialName = "";
+        changes.rif = "";
+        changes.mercantileRegistryYear = undefined;
+        changes.isCurrentlyOperative = undefined;
+        changes.operationLocation = "";
+        changes.socialNetworks = "";
+    } else if (field === 'isLegallyConstituted' && value === false) {
+        changes.commercialName = "";
+        changes.rif = "";
+        changes.mercantileRegistryYear = undefined;
     }
 
-    if (!data.operationLocation) {
-      validationErrors.push({ field: "operationLocation", message: "Debe indicar dónde opera su negocio" })
-    }
-
-    if (JSON.stringify(validationErrors) !== JSON.stringify(currentStepErrors)) {
-      setCurrentStepErrors(validationErrors)
-      onValidationChange(validationErrors)
-    }
-  }, [data, onValidationChange, currentStepErrors])
-
-  useEffect(() => {
-    let derivedSituacionLegal: string;
-    if (data.hasEntrepreneurship === false) {
-      derivedSituacionLegal = "No tiene emprendimiento";
-    } else if (data.isLegallyConstituted === true) {
-      derivedSituacionLegal = "Legalmente Constituido";
-    } else {
-      derivedSituacionLegal = "Informal";
-    }
-    if (data.situacion_legal !== derivedSituacionLegal) {
-      onDataChange({ situacion_legal: derivedSituacionLegal });
-    }
-  }, [data.hasEntrepreneurship, data.isLegallyConstituted, data.situacion_legal, onDataChange]);
-
-  const handleInputChange = (field: keyof EntrepreneurData, value: string | boolean | number) => {
-    if (field === "hasEntrepreneurship" && !value) {
-      // Reset dependent fields if no entrepreneurship
-      onDataChange({
-        [field]: value,
-        isLegallyConstituted: undefined,
-        mercantileRegistryYear: undefined,
-        commercialName: "",
-        rif: "",
-        situacion_legal: "No tiene emprendimiento", // Update derived field immediately
-      })
-    } else if (field === "isLegallyConstituted" && !value) {
-      // Reset legal fields if not legally constituted
-      onDataChange({
-        [field]: value,
-        mercantileRegistryYear: undefined,
-        commercialName: "",
-        rif: "",
-        situacion_legal: "Informal", // Update derived field immediately
-      })
-    } else {
-      onDataChange({ [field]: value })
-    }
+    onDataChange(changes);
   }
 
   const getFieldError = (field: string) => {

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { checkIfAuthUserExists } from "../actions"
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("")
@@ -38,6 +39,14 @@ export default function RegisterPage() {
     }
 
     try {
+      // Primero, verificar si el usuario ya existe en la tabla de autenticaciÃ³n
+      const userExists = await checkIfAuthUserExists(email);
+      if (userExists) {
+        setError("Este correo ya está registrado. Por favor, inicie sesión.");
+        setIsLoading(false);
+        return;
+      }
+
       const { error } = await supabase.auth.signUp({
         email,
         password,
@@ -47,9 +56,9 @@ export default function RegisterPage() {
           },
           emailRedirectTo: `${window.location.origin}/`, // Redirect to home after email confirmation
         },
-      })
-      if (error) throw error
-      router.push("/auth/register-success")
+      });
+      if (error) throw error;
+      router.push("/auth/register-success");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "Ocurrió un error")
     } finally {

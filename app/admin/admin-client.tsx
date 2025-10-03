@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { createClient } from "@/lib/supabase/client" // Import missing client
+import { createClient } from "@/lib/supabase/client"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -26,16 +26,15 @@ import {
   Plus,
   Filter,
   LogOut,
+  Edit,
 } from "lucide-react"
-import { deleteEntrepreneur, searchEntrepreneurs, getAllEntrepreneurs, // Keep getAllEntrepreneurs for refreshing data
-  getEntrepreneurStats, // Keep getEntrepreneurStats for refreshing data
-} from "@/app/admin/actions"
+import { deleteEntrepreneur, searchEntrepreneurs, getAllEntrepreneurs, getEntrepreneurStats } from "@/app/admin/actions"
 import type { EntrepreneurData, SearchFilters } from "@/lib/types"
 import { venezuelanStates } from "@/lib/venezuela-data"
 import { exportToExcel, exportToPDF } from "@/lib/export-utils"
 
 interface AdminDashboardClientProps {
-  initialEntrepreneurs: EntrepreneurData[];
+  initialEntrepreneurs: any[]; // Allow raw data from server
   initialStats: {
     total: number;
     byGender: Record<string, number>;
@@ -43,31 +42,132 @@ interface AdminDashboardClientProps {
   };
 }
 
-export default function AdminDashboardClient({ initialEntrepreneurs, initialStats }: AdminDashboardClientProps) {
+// Helper function to safely map entrepreneur data
+const transformEntrepreneurData = (item: any): EntrepreneurData => ({
+  // Derived fields
+  registrationNumber: `EMP-${item.id.slice(0, 8).toUpperCase()}`,
+  fullName: [item.nombres, item.apellidos].filter(Boolean).join(" ") || "Nombre no disponible",
+
+  // Raw data from DB
+  id: item.id,
+  created_at: item.created_at,
+  updated_at: item.updated_at,
+  cedula: item.cedula,
+  nombres: item.nombres,
+  apellidos: item.apellidos,
+  fecha_nacimiento: item.fecha_nacimiento,
+  telefono: item.telefono,
+  email: item.email,
+  genero: item.genero,
+  estado_civil: item.estado_civil,
+  nivel_educativo: item.nivel_educativo,
+  profesion: item.profesion || undefined,
+  discapacidad: item.discapacidad,
+  tipo_discapacidad: item.tipo_discapacidad || undefined,
+  estado: item.estado,
+  municipio: item.municipio,
+  parroquia: item.parroquia,
+  direccion: item.direccion,
+  tiene_emprendimiento: item.tiene_emprendimiento,
+  
+  situacion_legal: item.situacion_legal,
+  rif: item.rif || undefined,
+  nombre_empresa: item.nombre_empresa || undefined,
+  actividad_economica: item.actividad_economica,
+  sector_economico: item.sector_economico,
+  tiempo_actividad: item.tiempo_actividad,
+  numero_empleados: item.numero_empleados,
+  
+  // Correctly map boolean fields for Step 5
+  has_bank_account: item.has_bank_account,
+  has_active_credits: item.has_active_credits,
+
+  ingresos_mensuales: item.ingresos_mensuales,
+  fuente_financiamiento: item.fuente_financiamiento,
+  metodo_pago: item.metodo_pago,
+  banco: item.banco || undefined,
+  numero_cuenta: item.numero_cuenta || undefined,
+  necesidades_capacitacion: item.necesidades_capacitacion || [],
+  otras_necesidades: item.otras_necesidades || undefined,
+  observaciones: item.observaciones || undefined,
+  user_id: item.user_id,
+});
+
+
+export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialEntrepreneurs, initialStats }: AdminDashboardClientProps) {
   const router = useRouter()
-  const [entrepreneurs, setEntrepreneurs] = useState<EntrepreneurData[]>(initialEntrepreneurs)
-  const [filteredEntrepreneurs, setFilteredEntrepreneurs] = useState<EntrepreneurData[]>(initialEntrepreneurs)
+  
+  // Transform the initial raw data as soon as the component loads
+  const transformedInitialData = rawInitialEntrepreneurs.map(transformEntrepreneurData);
+
+  const [entrepreneurs, setEntrepreneurs] = useState<EntrepreneurData[]>(transformedInitialData)
+  const [filteredEntrepreneurs, setFilteredEntrepreneurs] = useState<EntrepreneurData[]>(transformedInitialData)
   const [searchQuery, setSearchQuery] = useState("")
-  const [filters, setFilters] = useState<SearchFilters>({
+  const [filters, setFilters] = useState({
     state: "all",
-    hasEntrepreneurship: "all",
-    isLegallyConstituted: "all",
-    isCurrentlyOperative: "all",
+    situacion_legal: "all",
     educationLevel: "all",
     gender: "all",
   })
-  const [selectedEntrepreneur, setSelectedEntrepreneur] = useState<any | null>(null)
+  const [selectedEntrepreneur, setSelectedEntrepreneur] = useState<EntrepreneurData | null>(null)
   const [showFilters, setShowFilters] = useState(false)
-  const [stats, setStats] = useState(initialStats) // Use initialStats
-  const [isLoading, setIsLoading] = useState(false) // No longer loading initially
+  const [stats, setStats] = useState(initialStats)
+  const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSigningOut, setIsSigningOut] = useState(false)
-
-  // Remove useEffect for loadData()
+  const [loadingEditId, setLoadingEditId] = useState<string | null>(null)
 
   useEffect(() => {
-    applyFilters()
-  }, [entrepreneurs, searchQuery, filters])
+    // When the base data or filters change, re-apply the filters.
+    let filtered = entrepreneurs;
+
+    filtered = filtered.filter((entrepreneur) => {
+      if (filters.state !== "all" && entrepreneur.estado !== filters.state) return false;
+      if (filters.situacion_legal !== "all" && entrepreneur.situacion_legal !== filters.situacion_legal) return false;
+      if (filters.educationLevel !== "all" && entrepreneur.nivel_educativo !== filters.educationLevel) return false;
+      if (filters.gender !== "all" && entrepreneur.genero !== filters.gender) return false;
+      return true;
+    });
+
+    setFilteredEntrepreneurs(filtered);
+
+  }, [entrepreneurs, filters]);
+
+  useEffect(() => {
+    // This effect handles the search query specifically.
+    // It fetches new data from the server when the query changes.
+    const handleSearch = async () => {
+      if (searchQuery.trim()) {
+        setIsLoading(true);
+        try {
+          const searchResult = await searchEntrepreneurs(searchQuery);
+          if (searchResult.success) {
+            const transformed = searchResult.data.map(transformEntrepreneurData);
+            setEntrepreneurs(transformed); // Update the base data with search results
+          } else {
+            setError(searchResult.error || "Error en la búsqueda");
+            setEntrepreneurs([]); // Clear data on search error
+          }
+        } catch (err) {
+          console.error("Error searching:", err);
+          setError("Error de conexión al buscar");
+          setEntrepreneurs([]);
+        } finally {
+          setIsLoading(false);
+        }
+      } else {
+        // If search is cleared, restore the original full list
+        loadData();
+      }
+    };
+
+    const debounceTimer = setTimeout(() => {
+      handleSearch();
+    }, 300); // Debounce search input
+
+    return () => clearTimeout(debounceTimer);
+  }, [searchQuery]);
+
 
   const handleSignOut = async () => {
     setIsSigningOut(true)
@@ -90,62 +190,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
       const [entrepreneursResult, statsResult] = await Promise.all([getAllEntrepreneurs(), getEntrepreneurStats()])
 
       if (entrepreneursResult.success) {
-        const transformedData = entrepreneursResult.data.map((item: any) => ({
-          // Derived fields for frontend
-          registrationNumber: `EMP-${item.id.slice(0, 8).toUpperCase()}`,
-          fullName: `${item.nombres} ${item.apellidos}`,
-
-          // From SQL Schema
-          id: item.id,
-          created_at: item.created_at,
-          updated_at: item.updated_at,
-
-          // Step 1: Registro Único de Emprendedor
-          cedula: item.cedula,
-          nombres: item.nombres,
-          apellidos: item.apellidos,
-          fecha_nacimiento: item.fecha_nacimiento,
-          telefono: item.telefono,
-          email: item.email,
-
-          // Step 2: Datos Demográficos
-          genero: item.genero,
-          estado_civil: item.estado_civil,
-          nivel_educativo: item.nivel_educativo,
-          profesion: item.profesion || undefined,
-          discapacidad: item.discapacidad,
-          tipo_discapacidad: item.tipo_discapacidad || undefined,
-
-          // Step 3: Ubicación Geográfica
-          estado: item.estado,
-          municipio: item.municipio,
-          parroquia: item.parroquia,
-          direccion: item.direccion,
-
-          // Step 4: Situación Legal y Operativa
-          situacion_legal: item.situacion_legal,
-          rif: item.rif || undefined,
-          nombre_empresa: item.nombre_empresa || undefined,
-          actividad_economica: item.actividad_economica,
-          sector_economico: item.sector_economico,
-          tiempo_actividad: item.tiempo_actividad,
-          numero_empleados: item.numero_empleados,
-
-          // Step 5: Situación Financiera
-          ingresos_mensuales: item.ingresos_mensuales,
-          fuente_financiamiento: item.fuente_financiamiento,
-          metodo_pago: item.metodo_pago,
-          banco: item.banco || undefined,
-          numero_cuenta: item.numero_cuenta || undefined,
-
-          // Step 6: Evaluación de Necesidades
-          necesidades_capacitacion: item.necesidades_capacitacion || [],
-          otras_necesidades: item.otras_necesidades || undefined,
-          observaciones: item.observaciones || undefined,
-
-          user_id: item.user_id,
-        }))
-
+        const transformedData = entrepreneursResult.data.map(transformEntrepreneurData)
         setEntrepreneurs(transformedData)
       } else {
         setError(entrepreneursResult.error || "Error al cargar los datos")
@@ -160,102 +205,6 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
     } finally {
       setIsLoading(false)
     }
-  }
-
-  const applyFilters = async () => {
-    let filtered = entrepreneurs
-
-    if (searchQuery.trim()) {
-      try {
-        const searchResult = await searchEntrepreneurs(searchQuery)
-        if (searchResult.success) {
-          filtered = searchResult.data.map((item: any) => ({
-            // Derived fields for frontend
-            registrationNumber: `EMP-${item.id.slice(0, 8).toUpperCase()}`,
-            fullName: `${item.nombres} ${item.apellidos}`,
-
-            // From SQL Schema
-            id: item.id,
-            created_at: item.created_at,
-            updated_at: item.updated_at,
-
-            // Step 1: Registro Único de Emprendedor
-            cedula: item.cedula,
-            nombres: item.nombres,
-            apellidos: item.apellidos,
-            fecha_nacimiento: item.fecha_nacimiento,
-            telefono: item.telefono,
-            email: item.email,
-
-            // Step 2: Datos Demográficos
-            genero: item.genero,
-            estado_civil: item.estado_civil,
-            nivel_educativo: item.nivel_educativo,
-            profesion: item.profesion || undefined,
-            discapacidad: item.discapacidad,
-            tipo_discapacidad: item.tipo_discapacidad || undefined,
-
-            // Step 3: Ubicación Geográfica
-            estado: item.estado,
-            municipio: item.municipio,
-            parroquia: item.parroquia,
-            direccion: item.direccion,
-
-            // Step 4: Situación Legal y Operativa
-            situacion_legal: item.situacion_legal,
-            rif: item.rif || undefined,
-            nombre_empresa: item.nombre_empresa || undefined,
-            actividadEconomica: item.actividad_economica,
-            sectorEconomico: item.sector_economico,
-            tiempoActividad: item.tiempo_actividad,
-            numeroEmpleados: item.numero_empleados,
-
-                      // Step 5: Situación Financiera
-                      hasBankAccount: item.has_bank_account,
-                      hasActiveCredits: item.has_active_credits,
-                      ingresosMensuales: item.ingresos_mensuales,
-                      fuenteFinanciamiento: item.fuente_financiamiento,
-                      metodoPago: item.metodo_pago,
-                      banco: item.banco || undefined,
-                      numeroCuenta: item.numero_cuenta || undefined,
-            // Step 6: Evaluación de Necesidades
-            necesidades_capacitacion: item.necesidades_capacitacion || [],
-            otras_necesidades: item.otras_necesidades || undefined,
-            observaciones: item.observaciones || undefined,
-
-            user_id: item.user_id,
-          }))
-        }
-      } catch (err) {
-        console.error("Error searching:", err)
-        filtered = []
-      }
-    }
-
-    // Apply additional filters
-    filtered = filtered.filter((entrepreneur) => {
-      if (filters.state !== "all" && entrepreneur.state !== filters.state) return false
-      if (
-        filters.hasEntrepreneurship !== "all" &&
-        entrepreneur.hasEntrepreneurship !== (filters.hasEntrepreneurship === "true")
-      )
-        return false
-      if (
-        filters.isLegallyConstituted !== "all" &&
-        entrepreneur.isLegallyConstituted !== (filters.isLegallyConstituted === "true")
-      )
-        return false
-      if (
-        filters.isCurrentlyOperative !== "all" &&
-        entrepreneur.isCurrentlyOperative !== (filters.isCurrentlyOperative === "true")
-      )
-        return false
-      if (filters.educationLevel !== "all" && entrepreneur.educationLevel !== filters.educationLevel) return false
-      if (filters.gender !== "all" && entrepreneur.gender !== filters.gender) return false
-      return true
-    })
-
-    setFilteredEntrepreneurs(filtered)
   }
 
   const handleExportExcel = async () => {
@@ -274,16 +223,10 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
     }
   }
 
-  const handleDelete = async (registrationNumber: string) => {
+  const handleDelete = async (id: string) => {
     if (confirm("¿Está seguro de que desea eliminar este registro?")) {
       try {
-        const entrepreneur = entrepreneurs.find((e) => e.registrationNumber === registrationNumber)
-        if (!entrepreneur || !entrepreneur.id) {
-          alert("Error: No se pudo encontrar el registro")
-          return
-        }
-
-        const result = await deleteEntrepreneur(entrepreneur.id)
+        const result = await deleteEntrepreneur(id)
         if (result.success) {
           await loadData()
           alert("Registro eliminado exitosamente")
@@ -301,30 +244,34 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
     setSearchQuery("")
     setFilters({
       state: "all",
-      hasEntrepreneurship: "all",
-      isLegallyConstituted: "all",
-      isCurrentlyOperative: "all",
+      situacion_legal: "all",
       educationLevel: "all",
       gender: "all",
     })
     setShowFilters(false)
   }
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString("es-VE")
+  const formatDate = (dateString: string | null | undefined) => {
+    if (!dateString) return "N/A"
+    const date = new Date(dateString)
+    if (isNaN(date.getTime())) return "Fecha inválida"
+    return date.toLocaleDateString("es-VE", { timeZone: 'UTC' })
   }
 
   const getStatusBadge = (entrepreneur: EntrepreneurData) => {
-    if (entrepreneur.hasEntrepreneurship && entrepreneur.isCurrentlyOperative) {
-      return <Badge className="bg-success/10 text-success border-success/20">Activo</Badge>
+    switch (entrepreneur.situacion_legal) {
+      case "No tiene emprendimiento":
+        return <Badge variant="outline">Sin Emprendimiento</Badge>;
+      case "Informal":
+        return <Badge variant="secondary">Informal</Badge>;
+      case "Legalmente Constituido":
+        return <Badge className="bg-success/10 text-success border-success/20">Constituido</Badge>;
+      default:
+        return <Badge variant="destructive">{entrepreneur.situacion_legal || "N/A"}</Badge>;
     }
-    if (entrepreneur.hasEntrepreneurship && !entrepreneur.isCurrentlyOperative) {
-      return <Badge variant="secondary">Pausado</Badge>
-    }
-    return <Badge variant="outline">Sin Emprendimiento</Badge>
   }
 
-  if (isLoading) {
+  if (isLoading && filteredEntrepreneurs.length === 0) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
@@ -472,9 +419,9 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
             </div>
 
             {showFilters && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-muted/30 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-muted/30 rounded-lg">
                 <div>
-                  <Label>Estado</Label>
+                  <Label>Estado Geográfico</Label>
                   <Select value={filters.state} onValueChange={(value) => setFilters({ ...filters, state: value })}>
                     <SelectTrigger>
                       <SelectValue placeholder="Todos los estados" />
@@ -491,35 +438,19 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                 </div>
 
                 <div>
-                  <Label>Tiene Emprendimiento</Label>
+                  <Label>Situación Legal</Label>
                   <Select
-                    value={filters.hasEntrepreneurship}
-                    onValueChange={(value) => setFilters({ ...filters, hasEntrepreneurship: value })}
+                    value={filters.situacion_legal}
+                    onValueChange={(value) => setFilters({ ...filters, situacion_legal: value })}
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Todos" />
+                      <SelectValue placeholder="Todas" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">Todos</SelectItem>
-                      <SelectItem value="true">Sí</SelectItem>
-                      <SelectItem value="false">No</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label>Estado Operativo</Label>
-                  <Select
-                    value={filters.isCurrentlyOperative}
-                    onValueChange={(value) => setFilters({ ...filters, isCurrentlyOperative: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Todos" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Todos</SelectItem>
-                      <SelectItem value="true">Operativo</SelectItem>
-                      <SelectItem value="false">No operativo</SelectItem>
+                      <SelectItem value="all">Todas</SelectItem>
+                      <SelectItem value="Legalmente Constituido">Constituido</SelectItem>
+                      <SelectItem value="Informal">Informal</SelectItem>
+                      <SelectItem value="No tiene emprendimiento">Sin Emprendimiento</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -537,7 +468,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
             </CardTitle>
             <CardDescription>
               Exportar {filteredEntrepreneurs.length} registros{" "}
-              {searchQuery || Object.keys(filters).some((key) => filters[key] !== "all") ? "filtrados" : ""}
+              {searchQuery || Object.values(filters).some((v) => v !== "all") ? "filtrados" : ""}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -577,11 +508,9 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                   <TableHeader>
                     <TableRow>
                       <TableHead>Registro</TableHead>
-                      <TableHead>Nombre</TableHead>
+                      <TableHead>Nombre Completo</TableHead>
                       <TableHead>Cédula</TableHead>
-                      <TableHead>Estado Geográfico</TableHead>
-                      <TableHead>Estado del Emprendimiento</TableHead>
-                      <TableHead>Fecha</TableHead>
+                      <TableHead>Estado</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -591,31 +520,31 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                         <TableCell className="font-mono text-sm">{entrepreneur.registrationNumber}</TableCell>
                         <TableCell className="font-medium">{entrepreneur.fullName}</TableCell>
                         <TableCell>{entrepreneur.cedula}</TableCell>
-                        <TableCell>{entrepreneur.state}</TableCell>
                         <TableCell>{getStatusBadge(entrepreneur)}</TableCell>
-                        <TableCell>{formatDate(entrepreneur.creationDate)}</TableCell>
                         <TableCell className="text-right">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" className="h-8 w-8 p-0">
-                                <MoreHorizontal className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem key="view-details" onClick={() => setSelectedEntrepreneur(entrepreneur)}>
-                                <Eye className="mr-2 h-4 w-4" />
-                                Ver detalles
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                key="delete-entrepreneur"
-                                onClick={() => handleDelete(entrepreneur.registrationNumber)}
-                                className="text-destructive"
-                              >
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Eliminar
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <div className="flex items-center justify-end gap-2">
+                            <Button variant="outline" size="sm" onClick={() => setSelectedEntrepreneur(entrepreneur)}>
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setLoadingEditId(entrepreneur.id)
+                                router.push(`/admin/edit/${entrepreneur.id}`)
+                              }}
+                              disabled={loadingEditId === entrepreneur.id}
+                            >
+                              {loadingEditId === entrepreneur.id ? (
+                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current" />
+                              ) : (
+                                <Edit className="h-4 w-4" />
+                              )}
+                            </Button>
+                            <Button variant="destructive" size="sm" onClick={() => handleDelete(entrepreneur.id)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -636,55 +565,55 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
             </DialogHeader>
 
             {selectedEntrepreneur && (
-              <div className="space-y-6">
+              <div className="space-y-6 p-4">
                 {/* Personal Information */}
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-lg">Información Personal</CardTitle>
                   </CardHeader>
-                  <CardContent className="grid md:grid-cols-2 gap-4">
+                  <CardContent className="grid md:grid-cols-2 gap-4 text-sm">
                     <div>
-                      <Label className="text-sm font-medium">Nombre Completo</Label>
-                      <p className="text-sm">{selectedEntrepreneur.fullName}</p>
+                      <Label className="font-medium text-muted-foreground">Nombre Completo</Label>
+                      <p>{selectedEntrepreneur.fullName}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Cédula</Label>
-                      <p className="text-sm">{selectedEntrepreneur.cedula}</p>
+                      <Label className="font-medium text-muted-foreground">Cédula</Label>
+                      <p>{selectedEntrepreneur.cedula}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Email</Label>
-                      <p className="text-sm">{selectedEntrepreneur.email}</p>
+                      <Label className="font-medium text-muted-foreground">Email</Label>
+                      <p>{selectedEntrepreneur.email}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Teléfono</Label>
-                      <p className="text-sm">{selectedEntrepreneur.telefono}</p>
+                      <Label className="font-medium text-muted-foreground">Teléfono</Label>
+                      <p>{selectedEntrepreneur.telefono}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Fecha de Nacimiento</Label>
-                      <p className="text-sm">{formatDate(selectedEntrepreneur.fecha_nacimiento)}</p>
+                      <Label className="font-medium text-muted-foreground">Fecha de Nacimiento</Label>
+                      <p>{formatDate(selectedEntrepreneur.fecha_nacimiento)}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Género</Label>
-                      <p className="text-sm capitalize">{selectedEntrepreneur.genero}</p>
+                      <Label className="font-medium text-muted-foreground">Género</Label>
+                      <p className="capitalize">{selectedEntrepreneur.genero}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Estado Civil</Label>
-                      <p className="text-sm capitalize">{selectedEntrepreneur.estado_civil}</p>
+                      <Label className="font-medium text-muted-foreground">Estado Civil</Label>
+                      <p className="capitalize">{selectedEntrepreneur.estado_civil}</p>
                     </div>
                     {selectedEntrepreneur.profesion && (
                       <div>
-                        <Label className="text-sm font-medium">Profesión</Label>
-                        <p className="text-sm">{selectedEntrepreneur.profesion}</p>
+                        <Label className="font-medium text-muted-foreground">Profesión</Label>
+                        <p>{selectedEntrepreneur.profesion}</p>
                       </div>
                     )}
                     <div>
-                      <Label className="text-sm font-medium">Discapacidad</Label>
-                      <p className="text-sm">{selectedEntrepreneur.discapacidad ? "Sí" : "No"}</p>
+                      <Label className="font-medium text-muted-foreground">Discapacidad</Label>
+                      <p>{selectedEntrepreneur.discapacidad ? "Sí" : "No"}</p>
                     </div>
                     {selectedEntrepreneur.discapacidad && selectedEntrepreneur.tipo_discapacidad && (
                       <div>
-                        <Label className="text-sm font-medium">Tipo de Discapacidad</Label>
-                        <p className="text-sm">{selectedEntrepreneur.tipo_discapacidad}</p>
+                        <Label className="font-medium text-muted-foreground">Tipo de Discapacidad</Label>
+                        <p>{selectedEntrepreneur.tipo_discapacidad}</p>
                       </div>
                     )}
                   </CardContent>
@@ -693,15 +622,16 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                 {/* Location */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">Ubicación</CardTitle>
+                    <CardTitle className="text-lg">Ubicación Geográfica</CardTitle>
                   </CardHeader>
-                  <CardContent>
-                    <p className="text-sm">
-                      {selectedEntrepreneur.parroquia}, {selectedEntrepreneur.municipio}, {selectedEntrepreneur.estado}
-                    </p>
+                  <CardContent className="space-y-2 text-sm">
+                     <div>
+                        <Label className="font-medium text-muted-foreground">Ubicación</Label>
+                        <p>{selectedEntrepreneur.estado}, {selectedEntrepreneur.municipio}, {selectedEntrepreneur.parroquia}</p>
+                    </div>
                     <div>
-                      <Label className="text-sm font-medium">Dirección Completa</Label>
-                      <p className="text-sm">{selectedEntrepreneur.direccion}</p>
+                      <Label className="font-medium text-muted-foreground">Dirección Detallada</Label>
+                      <p className="whitespace-pre-wrap">{selectedEntrepreneur.direccion}</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -711,45 +641,47 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                   <CardHeader>
                     <CardTitle className="text-lg">Información del Emprendimiento</CardTitle>
                   </CardHeader>
-                  <CardContent className="grid md:grid-cols-2 gap-4">
+                  <CardContent className="grid md:grid-cols-2 gap-4 text-sm">
                     <div>
-                      <Label className="text-sm font-medium">Situación Legal</Label>
-                      <p className="text-sm">{selectedEntrepreneur.situacion_legal}</p>
+                      <Label className="font-medium text-muted-foreground">¿Tiene Emprendimiento?</Label>
+                      <p>{selectedEntrepreneur.tiene_emprendimiento ? "Sí" : "No"}</p>
+                    </div>
+                    <div>
+                      <Label className="font-medium text-muted-foreground">Estado Actual</Label>
+                      <div>{getStatusBadge(selectedEntrepreneur)}</div>
+                    </div>
+                    <div>
+                      <Label className="font-medium text-muted-foreground">Situación Legal</Label>
+                      <p>{selectedEntrepreneur.situacion_legal}</p>
                     </div>
                     {selectedEntrepreneur.nombre_empresa && (
                       <div>
-                        <Label className="text-sm font-medium">Nombre Comercial</Label>
-                        <p className="text-sm">{selectedEntrepreneur.nombre_empresa}</p>
+                        <Label className="font-medium text-muted-foreground">Nombre Comercial</Label>
+                        <p>{selectedEntrepreneur.nombre_empresa}</p>
                       </div>
                     )}
                     {selectedEntrepreneur.rif && (
                       <div>
-                        <Label className="text-sm font-medium">RIF</Label>
-                        <p className="text-sm">{selectedEntrepreneur.rif}</p>
+                        <Label className="font-medium text-muted-foreground">RIF</Label>
+                        <p>{selectedEntrepreneur.rif}</p>
                       </div>
                     )}
                     <div>
-                      <Label className="text-sm font-medium">Actividad Económica</Label>
-                      <p className="text-sm">{selectedEntrepreneur.actividad_economica}</p>
+                      <Label className="font-medium text-muted-foreground">Actividad Económica</Label>
+                      <p>{selectedEntrepreneur.actividad_economica}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Sector Económico</Label>
-                      <p className="text-sm">{selectedEntrepreneur.sector_economico}</p>
+                      <Label className="font-medium text-muted-foreground">Sector Económico</Label>
+                      <p>{selectedEntrepreneur.sector_economico}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Tiempo de Actividad</Label>
-                      <p className="text-sm">{selectedEntrepreneur.tiempo_actividad}</p>
+                      <Label className="font-medium text-muted-foreground">Tiempo de Actividad</Label>
+                      <p>{selectedEntrepreneur.tiempo_actividad}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Número de Empleados</Label>
-                      <p className="text-sm">{selectedEntrepreneur.numero_empleados}</p>
+                      <Label className="font-medium text-muted-foreground">Número de Empleados</Label>
+                      <p>{selectedEntrepreneur.numero_empleados}</p>
                     </div>
-                    {selectedEntrepreneur.socialNetworks && (
-                      <div>
-                        <Label className="text-sm font-medium">Redes Sociales</Label>
-                        <p className="text-sm whitespace-pre-wrap">{selectedEntrepreneur.socialNetworks}</p>
-                      </div>
-                    )}
                   </CardContent>
                 </Card>
 
@@ -758,37 +690,37 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                   <CardHeader>
                     <CardTitle className="text-lg">Información Financiera</CardTitle>
                   </CardHeader>
-                  <CardContent className="grid md:grid-cols-2 gap-4">
+                  <CardContent className="grid md:grid-cols-2 gap-4 text-sm">
                     <div>
-                      <Label className="text-sm font-medium">Tiene Cuenta Bancaria</Label>
-                      <p className="text-sm">{selectedEntrepreneur.hasBankAccount ? "Sí" : "No"}</p>
+                      <Label className="font-medium text-muted-foreground">Tiene Cuenta Bancaria</Label>
+                      <p>{selectedEntrepreneur.has_bank_account ? "Sí" : "No"}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Tiene Créditos Activos</Label>
-                      <p className="text-sm">{selectedEntrepreneur.hasActiveCredits ? "Sí" : "No"}</p>
+                      <Label className="font-medium text-muted-foreground">Tiene Créditos Activos</Label>
+                      <p>{selectedEntrepreneur.has_active_credits ? "Sí" : "No"}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Ingresos Mensuales</Label>
-                      <p className="text-sm">{selectedEntrepreneur.ingresos_mensuales}</p>
+                      <Label className="font-medium text-muted-foreground">Ingresos Mensuales</Label>
+                      <p>{selectedEntrepreneur.ingresos_mensuales}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Fuente de Financiamiento</Label>
-                      <p className="text-sm">{selectedEntrepreneur.fuente_financiamiento}</p>
+                      <Label className="font-medium text-muted-foreground">Fuente de Financiamiento</Label>
+                      <p>{selectedEntrepreneur.fuente_financiamiento}</p>
                     </div>
                     <div>
-                      <Label className="text-sm font-medium">Métodos de Pago</Label>
-                      <p className="text-sm">{selectedEntrepreneur.metodo_pago}</p>
+                      <Label className="font-medium text-muted-foreground">Métodos de Pago</Label>
+                      <p>{Array.isArray(selectedEntrepreneur.metodo_pago) ? selectedEntrepreneur.metodo_pago.join(", ") : selectedEntrepreneur.metodo_pago}</p>
                     </div>
                     {selectedEntrepreneur.banco && (
                       <div>
-                        <Label className="text-sm font-medium">Banco</Label>
-                        <p className="text-sm">{selectedEntrepreneur.banco}</p>
+                        <Label className="font-medium text-muted-foreground">Banco</Label>
+                        <p>{selectedEntrepreneur.banco}</p>
                       </div>
                     )}
                     {selectedEntrepreneur.numero_cuenta && (
                       <div>
-                        <Label className="text-sm font-medium">Número de Cuenta</Label>
-                        <p className="text-sm">{selectedEntrepreneur.numero_cuenta}</p>
+                        <Label className="font-medium text-muted-foreground">Número de Cuenta</Label>
+                        <p>{selectedEntrepreneur.numero_cuenta}</p>
                       </div>
                     )}
                   </CardContent>
@@ -797,30 +729,33 @@ export default function AdminDashboardClient({ initialEntrepreneurs, initialStat
                 {/* Training Needs */}
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-lg">Necesidades de Capacitación</CardTitle>
+                    <CardTitle className="text-lg">Evaluación de Necesidades</CardTitle>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="text-sm">
                     {selectedEntrepreneur.necesidades_capacitacion && selectedEntrepreneur.necesidades_capacitacion.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {selectedEntrepreneur.necesidades_capacitacion.map((need) => (
-                          <Badge key={need} variant="secondary">
-                            {need}
-                          </Badge>
-                        ))}
+                      <div className="mb-4">
+                        <Label className="font-medium text-muted-foreground">Necesidades de Capacitación</Label>
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          {selectedEntrepreneur.necesidades_capacitacion.map((need) => (
+                            <Badge key={need} variant="secondary">
+                              {need}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground">No se especificaron necesidades de capacitación.</p>
+                      <p className="text-muted-foreground">No se especificaron necesidades de capacitación.</p>
                     )}
                     {selectedEntrepreneur.otras_necesidades && (
                       <div className="mt-4">
-                        <Label className="text-sm font-medium">Otras Necesidades</Label>
-                        <p className="text-sm mt-1">{selectedEntrepreneur.otras_necesidades}</p>
+                        <Label className="font-medium text-muted-foreground">Otras Necesidades</Label>
+                        <p className="mt-1 whitespace-pre-wrap">{selectedEntrepreneur.otras_necesidades}</p>
                       </div>
                     )}
                     {selectedEntrepreneur.observaciones && (
                       <div className="mt-4">
-                        <Label className="text-sm font-medium">Observaciones Adicionales</Label>
-                        <p className="text-sm mt-1 whitespace-pre-wrap">{selectedEntrepreneur.observaciones}</p>
+                        <Label className="font-medium text-muted-foreground">Observaciones Adicionales</Label>
+                        <p className="mt-1 whitespace-pre-wrap">{selectedEntrepreneur.observaciones}</p>
                       </div>
                     )}
                   </CardContent>

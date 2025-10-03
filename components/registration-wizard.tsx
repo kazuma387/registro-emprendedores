@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import type { EntrepreneurData, WizardStep, FormState, ValidationError } from "@/lib/types"
 import { generateRegistrationNumber } from "@/lib/validation"
 import { saveEntrepreneurData } from "@/lib/supabase-client-storage"
+import { updateEntrepreneur } from "@/app/admin/actions"
 import { useRouter } from "next/navigation"
 import { Step1RegistroUnico } from "./forms/step1-registro-unico"
 import { Step2DatosDemograficos } from "./forms/step2-datos-demograficos"
@@ -19,9 +20,11 @@ import { Step5SituacionFinanciera } from "./forms/step5-situacion-financiera"
 import { Step6EvaluacionNecesidades } from "./forms/step6-evaluacion-necesidades"
 
 interface RegistrationWizardProps {
-  onStepChange?: (step: number) => void
-  onDataChange?: (data: Partial<EntrepreneurData>) => void
-  onSubmit?: (data: EntrepreneurData) => void
+  initialData?: Partial<EntrepreneurData>;
+  isEditing?: boolean;
+  onStepChange?: (step: number) => void;
+  onDataChange?: (data: Partial<EntrepreneurData>) => void;
+  onSubmit?: (data: EntrepreneurData) => void;
 }
 
 const wizardSteps: WizardStep[] = [
@@ -69,10 +72,16 @@ const wizardSteps: WizardStep[] = [
   },
 ]
 
-export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: RegistrationWizardProps) {
+export function RegistrationWizard({ 
+  initialData,
+  isEditing = false,
+  onStepChange, 
+  onDataChange, 
+  onSubmit 
+}: RegistrationWizardProps) {
   const router = useRouter()
   const [formState, setFormState] = useState<FormState>({
-    data: {
+    data: initialData || {
       registrationNumber: "", // Initialize as empty
       creationDate: new Date().toISOString().split("T")[0],
     },
@@ -82,7 +91,8 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
   })
 
   useEffect(() => {
-    if (!formState.data.registrationNumber) { // Generate only if not already set
+    // Generate registration number only for new entries, not when editing
+    if (!isEditing && !formState.data.registrationNumber) {
       setFormState((prev) => ({
         ...prev,
         data: {
@@ -91,11 +101,28 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
         },
       }));
     }
-  }, [formState.data.registrationNumber]);
+  }, [isEditing, formState.data.registrationNumber]);
 
   const [steps, setSteps] = useState<WizardStep[]>(wizardSteps)
   const [showSuccess, setShowSuccess] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+
+  useEffect(() => {
+    // Sincronizar el estado con las props para evitar datos residuales
+    setFormState(prev => ({
+      ...prev,
+      data: initialData || {
+        registrationNumber: generateRegistrationNumber(),
+        creationDate: new Date().toISOString().split("T")[0],
+      },
+      currentStep: 1, // Siempre volver al paso 1 al cambiar de modo
+      errors: [],
+      isSubmitting: false,
+    }));
+    setSteps(wizardSteps.map(s => ({ ...s, isActive: s.id === 1, isCompleted: false })));
+    setShowSuccess(false);
+    setSubmitError(null);
+  }, [initialData, isEditing]);
 
   useEffect(() => {
     onStepChange?.(formState.currentStep)
@@ -156,7 +183,7 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
 
   const handleSubmit = async () => {
     if (formState.errors.length > 0) {
-      setSubmitError("Por favor, corrija los errores antes de completar el registro.")
+      setSubmitError(`Por favor, corrija los errores antes de ${isEditing ? 'guardar los cambios' : 'completar el registro'}.`)
       return
     }
     if (formState.currentStep === 6) {
@@ -164,22 +191,25 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
       setSubmitError(null)
 
       try {
-        const result = await saveEntrepreneurData(formState.data as EntrepreneurData)
+        const result = isEditing
+          ? await updateEntrepreneur(formState.data as EntrepreneurData)
+          : await saveEntrepreneurData(formState.data as EntrepreneurData)
 
         if (result.success) {
           setShowSuccess(true)
           onSubmit?.(formState.data as EntrepreneurData)
 
           setTimeout(() => {
-            router.push("/status")
-          }, 3000)
+            router.push(isEditing ? "/admin" : "/status")
+            router.refresh()
+          }, 2000)
         } else {
           throw new Error(result.error || "Error al guardar los datos")
         }
       } catch (error) {
-        console.error("Error saving registration:", error)
+        console.error(`Error ${isEditing ? 'updating' : 'saving'} registration:`, error)
         setSubmitError(
-          error instanceof Error ? error.message : "Error al guardar el registro. Por favor, inténtelo de nuevo.",
+          error instanceof Error ? error.message : `Error al ${isEditing ? 'actualizar' : 'guardar'} el registro. Por favor, inténtelo de nuevo.`,
         )
       } finally {
         setFormState((prev) => ({ ...prev, isSubmitting: false }))
@@ -197,17 +227,23 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
             <div className="w-16 h-16 bg-success rounded-full flex items-center justify-center mx-auto mb-4">
               <span className="text-2xl">✅</span>
             </div>
-            <CardTitle className="text-success">¡Registro Completado!</CardTitle>
+            <CardTitle className="text-success">{isEditing ? '¡Registro Actualizado!' : '¡Registro Completado!'}</CardTitle>
           </CardHeader>
           <CardContent className="text-center space-y-4">
             <p className="text-muted-foreground">
-              Su registro como emprendedor ha sido guardado exitosamente en la base de datos.
+              {isEditing
+                ? 'Los datos del emprendedor han sido actualizados exitosamente.'
+                : 'Su registro como emprendedor ha sido guardado exitosamente en la base de datos.'}
             </p>
             <div className="p-4 bg-success/5 border border-success/20 rounded-lg">
               <p className="font-medium">Número de Registro:</p>
               <p className="font-mono text-success">{formState.data.registrationNumber}</p>
             </div>
-            <p className="text-sm text-muted-foreground">Será redirigido a su página de estado en unos segundos...</p>
+            <p className="text-sm text-muted-foreground">
+              {isEditing
+                ? 'Será redirigido al panel de administración en unos segundos...'
+                : 'Será redirigido a su página de estado en unos segundos...'}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -225,7 +261,7 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
                 <span className="text-primary-foreground font-bold">📄</span>
               </div>
               <div>
-                <h1 className="text-xl font-bold">Registro de Emprendedor</h1>
+                <h1 className="text-xl font-bold">{isEditing ? 'Editando Emprendedor' : 'Registro de Emprendedor'}</h1>
                 <p className="text-sm text-muted-foreground">
                   {formState.data.registrationNumber} • {formState.data.creationDate}
                 </p>
@@ -352,7 +388,7 @@ export function RegistrationWizard({ onStepChange, onDataChange, onSubmit }: Reg
 
           {formState.currentStep === 6 ? (
             <Button onClick={handleSubmit} disabled={formState.isSubmitting} className="flex items-center gap-2">
-              {formState.isSubmitting ? "Guardando..." : "Completar Registro"}
+              {formState.isSubmitting ? "Guardando..." : (isEditing ? "Guardar Cambios" : "Completar Registro")}
             </Button>
           ) : (
             <Button onClick={nextStep} className="flex items-center gap-2">

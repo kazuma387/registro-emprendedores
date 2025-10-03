@@ -145,7 +145,82 @@ export async function getEntrepreneurStats() {
       },
     }
   } catch (error) {
-    console.error("Error in getEntrepreneurStats:", error)
     return { success: false, error: "Error interno del servidor" }
   }
 }
+
+import { revalidatePath } from 'next/cache'
+
+export async function updateEntrepreneur(data: any) {
+  try {
+    const cookieStore = cookies()
+    const supabase = createServerClient(cookieStore)
+
+    const { id } = data;
+    if (!id) {
+      return { success: false, error: "ID de emprendedor no proporcionado" };
+    }
+
+    // Transform data from form state to database schema
+    const dbData = {
+      cedula: data.cedula,
+      nombres: data.nombres,
+      apellidos: data.apellidos,
+      fecha_nacimiento: data.fecha_nacimiento,
+      telefono: data.telefono,
+      email: data.email,
+      genero: data.genero,
+      estado_civil: data.estado_civil,
+      nivel_educativo: data.nivel_educativo,
+      profesion: data.profesion || null,
+      discapacidad: Boolean(data.discapacidad),
+      tipo_discapacidad: data.tipo_discapacidad || null,
+      estado: data.estado,
+      municipio: data.municipio,
+      parroquia: data.parroquia,
+      direccion: data.direccion,
+      tiene_emprendimiento: data.tiene_emprendimiento,
+      situacion_legal: data.situacion_legal,
+      rif: data.rif || null,
+      nombre_empresa: data.commercialName || null, // Mapped from form
+      mercantile_registry_year: data.mercantileRegistryYear, // Mapped from form
+      actividad_economica: data.actividad_economica,
+      sector_economico: data.sector_economico,
+      tiempo_actividad: data.tiempo_actividad,
+      numero_empleados: data.numero_empleados,
+      ingresos_mensuales: data.ingresos_mensuales,
+      fuente_financiamiento: data.fuente_financiamiento,
+      metodo_pago: data.metodo_pago,
+      banco: data.banco || null,
+      numero_cuenta: data.numero_cuenta || null,
+      necesidades_capacitacion: data.necesidades_capacitacion,
+      otras_necesidades: data.otras_necesidades || null,
+      observaciones: data.observaciones || null,
+      has_bank_account: Boolean(data.hasBankAccount),
+      has_active_credits: Boolean(data.hasActiveCredits),
+      is_currently_operative: Boolean(data.isCurrentlyOperative),
+      operation_location: data.operationLocation,
+      social_networks: data.socialNetworks,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from("entrepreneurs")
+      .update(dbData)
+      .eq("id", id);
+
+    if (error) {
+      console.error("Error updating entrepreneur:", error);
+      return { success: false, error: error.message };
+    }
+
+    revalidatePath('/admin');
+    revalidatePath(`/admin/edit/${id}`);
+    return { success: true };
+
+  } catch (error) {
+    console.error("Error in updateEntrepreneur:", error);
+    return { success: false, error: "Error interno del servidor" };
+  }
+}
+

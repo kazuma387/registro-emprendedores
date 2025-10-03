@@ -16,20 +16,41 @@ interface Step1Props {
   onValidationChange: (errors: ValidationError[]) => void
 }
 
-export function Step1RegistroUnico({ data, onDataChange, onValidationChange }: Step1Props) {
+export function Step1RegistroUnico({ data, onDataChange, onValidationChange }: StepProps) {
   const [currentStepErrors, setCurrentStepErrors] = useState<ValidationError[]>([])
 
+  const handleInputChange = (field: keyof EntrepreneurData, value: any) => {
+    onDataChange({ [field]: value })
+  }
+
   useEffect(() => {
-    const validationErrors = validateStep1(data)
+    const validationErrors: ValidationError[] = []
+    if (!data.nombres) {
+      validationErrors.push({ field: "nombres", message: "El nombre es requerido" })
+    }
+    if (!data.apellidos) {
+      validationErrors.push({ field: "apellidos", message: "El apellido es requerido" })
+    }
+    if (!data.cedula) {
+      validationErrors.push({ field: "cedula", message: "La cédula es requerida" })
+    }
+    if (!data.fecha_nacimiento) {
+      validationErrors.push({ field: "fecha_nacimiento", message: "La fecha de nacimiento es requerida" })
+    }
+    if (!data.telefono) {
+      validationErrors.push({ field: "telefono", message: "El teléfono es requerido" })
+    }
+    if (!data.email) {
+      validationErrors.push({ field: "email", message: "El email es requerido" })
+    } else if (!/\S+@\S+\.\S+/.test(data.email)) {
+      validationErrors.push({ field: "email", message: "Formato de email inválido" })
+    }
+
     if (JSON.stringify(validationErrors) !== JSON.stringify(currentStepErrors)) {
       setCurrentStepErrors(validationErrors)
       onValidationChange(validationErrors)
     }
   }, [data, onValidationChange, currentStepErrors])
-
-  const handleInputChange = (field: keyof EntrepreneurData, value: string) => {
-    onDataChange({ [field]: value })
-  }
 
   const getFieldError = (field: string) => {
     return currentStepErrors.find((error) => error.field === field)?.message
@@ -38,139 +59,97 @@ export function Step1RegistroUnico({ data, onDataChange, onValidationChange }: S
   return (
     <div className="space-y-6">
       <div className="text-center mb-6">
-        <h3 className="text-2xl font-bold mb-2">Registro Único de Emprendedor</h3>
-        <p className="text-muted-foreground">Complete sus datos personales básicos para comenzar el registro</p>
+        <h3 className="text-2xl font-bold mb-2">Registro Único del Emprendedor</h3>
+        <p className="text-muted-foreground">Completa tus datos personales para crear tu perfil único.</p>
       </div>
 
-      {/* Registration Info */}
-      <Card className="bg-primary/5 border-primary/20">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-primary">
-            <Hash className="w-5 h-5" />
-            Información de Registro
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid md:grid-cols-2 gap-4">
-          <div>
-            <Label className="text-sm font-medium">Número de Registro</Label>
-            <div className="mt-1">
-              <Badge variant="secondary" className="text-sm font-mono">
-                {data.registrationNumber}
-              </Badge>
-            </div>
-          </div>
-          <div>
-            <Label className="text-sm font-medium">Fecha de Creación</Label>
-            <div className="mt-1">
-              <Badge variant="secondary" className="text-sm">
-                {data.creationDate}
-              </Badge>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-2">
+          <Label htmlFor="nombres">Nombres</Label>
+          <Input
+            id="nombres"
+            placeholder="John"
+            value={data.nombres || ""}
+            onChange={(e) => handleInputChange("nombres", e.target.value)}
+            required
+            className={getFieldError("nombres") ? "border-destructive" : ""}
+          />
+          {getFieldError("nombres") && <p className="text-destructive text-sm mt-1">{getFieldError("nombres")}</p>}
+        </div>
 
-      {/* Personal Information */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <User className="w-5 h-5" />
-            Datos Personales
-          </CardTitle>
-          <CardDescription>
-            Ingrese su información personal tal como aparece en su documento de identidad
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="cedula">Cédula de Identidad *</Label>
-              <Input
-                id="cedula"
-                placeholder="V-12345678 o E-12345678"
-                value={data.cedula || ""}
-                onChange={(e) => handleInputChange("cedula", e.target.value)}
-                className={getFieldError("cedula") ? "border-destructive" : ""}
-              />
-              {getFieldError("cedula") && (
-                <Alert className="mt-2 border-destructive/50 bg-destructive/5">
-                  <AlertDescription className="text-destructive text-sm">{getFieldError("cedula")}</AlertDescription>
-                </Alert>
-              )}
-            </div>
+        <div className="space-y-2">
+          <Label htmlFor="apellidos">Apellidos</Label>
+          <Input
+            id="apellidos"
+            placeholder="Doe"
+            value={data.apellidos || ""}
+            onChange={(e) => handleInputChange("apellidos", e.target.value)}
+            required
+            className={getFieldError("apellidos") ? "border-destructive" : ""}
+          />
+          {getFieldError("apellidos") && <p className="text-destructive text-sm mt-1">{getFieldError("apellidos")}</p>}
+        </div>
 
-            <div>
-              <Label htmlFor="fullName">Nombres y Apellidos Completos *</Label>
-              <Input
-                id="fullName"
-                placeholder="Juan Carlos Pérez González"
-                value={data.fullName || ""}
-                onChange={(e) => handleInputChange("fullName", e.target.value)}
-                className={getFieldError("fullName") ? "border-destructive" : ""}
-              />
-              {getFieldError("fullName") && (
-                <Alert className="mt-2 border-destructive/50 bg-destructive/5">
-                  <AlertDescription className="text-destructive text-sm">{getFieldError("fullName")}</AlertDescription>
-                </Alert>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        <div className="space-y-2">
+          <Label htmlFor="cedula">Cédula de Identidad</Label>
+          <Input
+            id="cedula"
+            placeholder="V-12345678"
+            value={data.cedula || ""}
+            onChange={(e) => handleInputChange("cedula", e.target.value)}
+            required
+            className={getFieldError("cedula") ? "border-destructive" : ""}
+          />
+          {getFieldError("cedula") && <p className="text-destructive text-sm mt-1">{getFieldError("cedula")}</p>}
+        </div>
 
-      {/* Contact Information */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Phone className="w-5 h-5" />
-            Información de Contacto
-          </CardTitle>
-          <CardDescription>Proporcione sus datos de contacto actualizados</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="telefono">Teléfono Principal *</Label>
-              <Input
-                id="telefono"
-                placeholder="0414-1234567"
-                value={data.telefono || ""}
-                onChange={(e) => handleInputChange("telefono", e.target.value)}
-                className={getFieldError("telefono") ? "border-destructive" : ""}
-              />
-              {getFieldError("telefono") && (
-                <Alert className="mt-2 border-destructive/50 bg-destructive/5">
-                  <AlertDescription className="text-destructive text-sm">
-                    {getFieldError("telefono")}
-                  </AlertDescription>
-                </Alert>
-              )}
-            </div>
-          </div>
+        <div className="space-y-2">
+          <Label htmlFor="fecha_nacimiento">Fecha de Nacimiento</Label>
+          <Input
+            id="fecha_nacimiento"
+            type="date"
+            value={data.fecha_nacimiento || ""}
+            onChange={(e) => handleInputChange("fecha_nacimiento", e.target.value)}
+            required
+            className={getFieldError("fecha_nacimiento") ? "border-destructive" : ""}
+          />
+          {getFieldError("fecha_nacimiento") && (
+            <p className="text-destructive text-sm mt-1">{getFieldError("fecha_nacimiento")}</p>
+          )}
+        </div>
 
-          <div>
-            <Label htmlFor="email">Correo Electrónico *</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="juan.perez@ejemplo.com"
-              value={data.email || ""}
-              onChange={(e) => handleInputChange("email", e.target.value)}
-              className={getFieldError("email") ? "border-destructive" : ""}
-            />
-            {getFieldError("email") && (
-              <Alert className="mt-2 border-destructive/50 bg-destructive/5">
-                <AlertDescription className="text-destructive text-sm">{getFieldError("email")}</AlertDescription>
-              </Alert>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+        <div className="space-y-2">
+          <Label htmlFor="telefono">Teléfono</Label>
+          <Input
+            id="telefono"
+            placeholder="0414-1234567"
+            value={data.telefono || ""}
+            onChange={(e) => handleInputChange("telefono", e.target.value)}
+            required
+            className={getFieldError("telefono") ? "border-destructive" : ""}
+          />
+          {getFieldError("telefono") && <p className="text-destructive text-sm mt-1">{getFieldError("telefono")}</p>}
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="email">Correo Electrónico</Label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="john.doe@example.com"
+            value={data.email || ""}
+            onChange={(e) => handleInputChange("email", e.target.value)}
+            required
+            className={getFieldError("email") ? "border-destructive" : ""}
+          />
+          {getFieldError("email") && <p className="text-destructive text-sm mt-1">{getFieldError("email")}</p>}
+        </div>
+      </div>
 
       <Alert>
         <AlertDescription>
-          Los campos marcados con (*) son obligatorios. Asegúrese de que toda la información sea correcta antes de
-          continuar.
+          Asegúrate de que todos tus datos personales sean correctos. Estos serán utilizados para identificarte en el
+          programa.
         </AlertDescription>
       </Alert>
     </div>
