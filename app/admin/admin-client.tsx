@@ -13,12 +13,10 @@ import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
   Users,
   Search,
   Download,
-  MoreHorizontal,
   Eye,
   Trash2,
   BarChart3,
@@ -29,26 +27,22 @@ import {
   Edit,
 } from "lucide-react"
 import { deleteEntrepreneur, searchEntrepreneurs, getAllEntrepreneurs, getEntrepreneurStats } from "@/app/admin/actions"
-import type { EntrepreneurData, SearchFilters } from "@/lib/types"
-import { venezuelanStates } from "@/lib/venezuela-data"
-import { exportToExcel, exportToPDF } from "@/lib/export-utils"
+import type { EntrepreneurData } from "@/lib/types"
+import { venezuelanStates, municipalitiesByState, parishesByMunicipality } from "@/lib/venezuela-data"
+import { exportTableToPDF, exportFichaToPDF } from "@/lib/export-utils"
 
 interface AdminDashboardClientProps {
-  initialEntrepreneurs: any[]; // Allow raw data from server
+  initialEntrepreneurs: any[];
   initialStats: {
     total: number;
     byGender: Record<string, number>;
-    byState: Record<string, number>;
+    byParroquia: Record<string, number>;
   };
 }
 
-// Helper function to safely map entrepreneur data
 const transformEntrepreneurData = (item: any): EntrepreneurData => ({
-  // Derived fields
   registrationNumber: `EMP-${item.id.slice(0, 8).toUpperCase()}`,
   fullName: [item.nombres, item.apellidos].filter(Boolean).join(" ") || "Nombre no disponible",
-
-  // Raw data from DB
   id: item.id,
   created_at: item.created_at,
   updated_at: item.updated_at,
@@ -69,7 +63,6 @@ const transformEntrepreneurData = (item: any): EntrepreneurData => ({
   parroquia: item.parroquia,
   direccion: item.direccion,
   tiene_emprendimiento: item.tiene_emprendimiento,
-  
   situacion_legal: item.situacion_legal,
   rif: item.rif || undefined,
   nombre_empresa: item.nombre_empresa || undefined,
@@ -77,11 +70,8 @@ const transformEntrepreneurData = (item: any): EntrepreneurData => ({
   sector_economico: item.sector_economico,
   tiempo_actividad: item.tiempo_actividad,
   numero_empleados: item.numero_empleados,
-  
-  // Correctly map boolean fields for Step 5
   has_bank_account: item.has_bank_account,
   has_active_credits: item.has_active_credits,
-
   ingresos_mensuales: item.ingresos_mensuales,
   fuente_financiamiento: item.fuente_financiamiento,
   metodo_pago: item.metodo_pago,
@@ -93,11 +83,8 @@ const transformEntrepreneurData = (item: any): EntrepreneurData => ({
   user_id: item.user_id,
 });
 
-
 export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialEntrepreneurs, initialStats }: AdminDashboardClientProps) {
   const router = useRouter()
-  
-  // Transform the initial raw data as soon as the component loads
   const transformedInitialData = rawInitialEntrepreneurs.map(transformEntrepreneurData);
 
   const [entrepreneurs, setEntrepreneurs] = useState<EntrepreneurData[]>(transformedInitialData)
@@ -105,10 +92,14 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
   const [searchQuery, setSearchQuery] = useState("")
   const [filters, setFilters] = useState({
     state: "all",
+    municipality: "all",
+    parish: "all",
     situacion_legal: "all",
     educationLevel: "all",
     gender: "all",
-  })
+  });
+  const [municipalityOptions, setMunicipalityOptions] = useState<string[]>([]);
+  const [parishOptions, setParishOptions] = useState<string[]>([]);
   const [selectedEntrepreneur, setSelectedEntrepreneur] = useState<EntrepreneurData | null>(null)
   const [showFilters, setShowFilters] = useState(false)
   const [stats, setStats] = useState(initialStats)
@@ -118,11 +109,27 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null)
 
   useEffect(() => {
-    // When the base data or filters change, re-apply the filters.
+    if (filters.state === "all") {
+      setMunicipalityOptions([]);
+      setParishOptions([]);
+    } else {
+      setMunicipalityOptions(municipalitiesByState[filters.state] || []);
+    }
+
+    if (filters.municipality === "all") {
+      setParishOptions([]);
+    } else {
+      setParishOptions(parishesByMunicipality[filters.municipality] || []);
+    }
+  }, [filters.state, filters.municipality]);
+
+  useEffect(() => {
     let filtered = entrepreneurs;
 
     filtered = filtered.filter((entrepreneur) => {
       if (filters.state !== "all" && entrepreneur.estado !== filters.state) return false;
+      if (filters.municipality !== "all" && entrepreneur.municipio !== filters.municipality) return false;
+      if (filters.parish !== "all" && entrepreneur.parroquia !== filters.parish) return false;
       if (filters.situacion_legal !== "all" && entrepreneur.situacion_legal !== filters.situacion_legal) return false;
       if (filters.educationLevel !== "all" && entrepreneur.nivel_educativo !== filters.educationLevel) return false;
       if (filters.gender !== "all" && entrepreneur.genero !== filters.gender) return false;
@@ -130,12 +137,9 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
     });
 
     setFilteredEntrepreneurs(filtered);
-
   }, [entrepreneurs, filters]);
 
   useEffect(() => {
-    // This effect handles the search query specifically.
-    // It fetches new data from the server when the query changes.
     const handleSearch = async () => {
       if (searchQuery.trim()) {
         setIsLoading(true);
@@ -143,10 +147,10 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
           const searchResult = await searchEntrepreneurs(searchQuery);
           if (searchResult.success) {
             const transformed = searchResult.data.map(transformEntrepreneurData);
-            setEntrepreneurs(transformed); // Update the base data with search results
+            setEntrepreneurs(transformed);
           } else {
             setError(searchResult.error || "Error en la búsqueda");
-            setEntrepreneurs([]); // Clear data on search error
+            setEntrepreneurs([]);
           }
         } catch (err) {
           console.error("Error searching:", err);
@@ -156,18 +160,16 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
           setIsLoading(false);
         }
       } else {
-        // If search is cleared, restore the original full list
         loadData();
       }
     };
 
     const debounceTimer = setTimeout(() => {
       handleSearch();
-    }, 300); // Debounce search input
+    }, 300);
 
     return () => clearTimeout(debounceTimer);
   }, [searchQuery]);
-
 
   const handleSignOut = async () => {
     setIsSigningOut(true)
@@ -185,17 +187,14 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
   const loadData = async () => {
     setIsLoading(true)
     setError(null)
-
     try {
       const [entrepreneursResult, statsResult] = await Promise.all([getAllEntrepreneurs(), getEntrepreneurStats()])
-
       if (entrepreneursResult.success) {
         const transformedData = entrepreneursResult.data.map(transformEntrepreneurData)
         setEntrepreneurs(transformedData)
       } else {
         setError(entrepreneursResult.error || "Error al cargar los datos")
       }
-
       if (statsResult.success) {
         setStats(statsResult.stats)
       }
@@ -207,21 +206,25 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
     }
   }
 
-  const handleExportExcel = async () => {
+  const handleExportPDF = async () => {
     try {
-      await exportToExcel(filteredEntrepreneurs)
+      await exportTableToPDF(filteredEntrepreneurs)
     } catch (error) {
       alert("Error al exportar datos: " + (error as Error).message)
     }
   }
 
-  const handleExportPDF = async () => {
-    try {
-      await exportToPDF(filteredEntrepreneurs)
-    } catch (error) {
-      alert("Error al exportar datos: " + (error as Error).message)
+  const handleExportFicha = async (entrepreneur: EntrepreneurData | null) => {
+    if (!entrepreneur) {
+      alert("No se ha seleccionado ningún emprendedor.");
+      return;
     }
-  }
+    try {
+      await exportFichaToPDF(entrepreneur);
+    } catch (error) {
+      alert("Error al exportar la ficha: " + (error as Error).message);
+    }
+  };
 
   const handleDelete = async (id: string) => {
     if (confirm("¿Está seguro de que desea eliminar este registro?")) {
@@ -244,6 +247,8 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
     setSearchQuery("")
     setFilters({
       state: "all",
+      municipality: "all",
+      parish: "all",
       situacion_legal: "all",
       educationLevel: "all",
       gender: "all",
@@ -313,19 +318,20 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
               </div>
             </div>
             <div className="flex items-center gap-2">
-                          <Button variant="outline" onClick={handleSignOut} disabled={isSigningOut}>
-                            {isSigningOut ? (
-                              <>
-                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
-                                Cerrando sesión...
-                              </>
-                            ) : (
-                              <>
-                                <LogOut className="w-4 h-4 mr-2" />
-                                Cerrar Sesión
-                              </>
-                            )}
-                          </Button>              <Button asChild>
+              <Button variant="outline" onClick={handleSignOut} disabled={isSigningOut}>
+                {isSigningOut ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
+                    Cerrando sesión...
+                  </>
+                ) : (
+                  <>
+                    <LogOut className="w-4 h-4 mr-2" />
+                    Cerrar Sesión
+                  </>
+                )}
+              </Button>
+              <Button asChild>
                 <Link href="/registro">
                   <Plus className="w-4 h-4 mr-2" />
                   Nuevo Registro
@@ -367,12 +373,12 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Por Estado</CardTitle>
+              <CardTitle className="text-sm font-medium">Por Parroquia</CardTitle>
               <FileText className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{Object.keys(stats.byState).length}</div>
-              <p className="text-xs text-muted-foreground">Estados representados</p>
+              <div className="text-2xl font-bold">{Object.keys(stats.byParroquia).length}</div>
+              <p className="text-xs text-muted-foreground">Parroquias representadas</p>
             </CardContent>
           </Card>
 
@@ -419,10 +425,13 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
             </div>
 
             {showFilters && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-muted/30 rounded-lg">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-muted/30 rounded-lg">
                 <div>
-                  <Label>Estado Geográfico</Label>
-                  <Select value={filters.state} onValueChange={(value) => setFilters({ ...filters, state: value })}>
+                  <Label>Estado</Label>
+                  <Select 
+                    value={filters.state} 
+                    onValueChange={(value) => setFilters({ ...filters, state: value, municipality: 'all', parish: 'all' })}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Todos los estados" />
                     </SelectTrigger>
@@ -431,6 +440,48 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
                       {venezuelanStates.map((state) => (
                         <SelectItem key={state} value={state}>
                           {state}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label>Municipio</Label>
+                  <Select 
+                    value={filters.municipality} 
+                    onValueChange={(value) => setFilters({ ...filters, municipality: value, parish: 'all' })}
+                    disabled={filters.state === 'all'}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Todos los municipios" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todos los municipios</SelectItem>
+                      {municipalityOptions.map((municipality) => (
+                        <SelectItem key={municipality} value={municipality}>
+                          {municipality}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label>Parroquia</Label>
+                  <Select 
+                    value={filters.parish} 
+                    onValueChange={(value) => setFilters({ ...filters, parish: value })}
+                    disabled={filters.municipality === 'all'}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Todas las parroquias" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todas las parroquias</SelectItem>
+                      {parishOptions.map((parish) => (
+                        <SelectItem key={parish} value={parish}>
+                          {parish}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -473,10 +524,6 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
           </CardHeader>
           <CardContent>
             <div className="flex gap-2">
-              <Button onClick={handleExportExcel} variant="outline">
-                <Download className="w-4 h-4 mr-2" />
-                Exportar Excel
-              </Button>
               <Button onClick={handleExportPDF} variant="outline">
                 <Download className="w-4 h-4 mr-2" />
                 Exportar PDF
@@ -558,10 +605,18 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
         <Dialog open={!!selectedEntrepreneur} onOpenChange={() => setSelectedEntrepreneur(null)}>
           <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Detalles del Emprendedor</DialogTitle>
-              <DialogDescription>
-                Información completa del registro {selectedEntrepreneur?.registrationNumber}
-              </DialogDescription>
+              <div className="flex justify-between items-center">
+                <div>
+                  <DialogTitle>Detalles del Emprendedor</DialogTitle>
+                  <DialogDescription>
+                    Información completa del registro {selectedEntrepreneur?.registrationNumber}
+                  </DialogDescription>
+                </div>
+                <Button variant="outline" onClick={() => handleExportFicha(selectedEntrepreneur)}>
+                  <Download className="w-4 h-4 mr-2" />
+                  Exportar Ficha
+                </Button>
+              </div>
             </DialogHeader>
 
             {selectedEntrepreneur && (

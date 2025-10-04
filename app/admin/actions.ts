@@ -112,15 +112,15 @@ export async function getEntrepreneurStats() {
       return { success: false, error: genderError.message }
     }
 
-    // Get stats by state
-    const { data: stateStats, error: stateError } = await supabase
+    // Get stats by parroquia
+    const { data: parroquiaStats, error: parroquiaError } = await supabase
       .from("entrepreneurs")
-      .select("estado")
-      .not("estado", "is", null)
+      .select("parroquia")
+      .not("parroquia", "is", null)
 
-    if (stateError) {
-      console.error("Error getting state stats:", stateError)
-      return { success: false, error: stateError.message }
+    if (parroquiaError) {
+      console.error("Error getting parroquia stats:", parroquiaError)
+      return { success: false, error: parroquiaError.message }
     }
 
     // Process stats
@@ -130,9 +130,9 @@ export async function getEntrepreneurStats() {
         return acc
       }, {}) || {}
 
-    const stateCounts =
-      stateStats?.reduce((acc: any, item) => {
-        acc[item.estado] = (acc[item.estado] || 0) + 1
+    const parroquiaCounts =
+      parroquiaStats?.reduce((acc: any, item) => {
+        acc[item.parroquia] = (acc[item.parroquia] || 0) + 1
         return acc
       }, {}) || {}
 
@@ -141,7 +141,7 @@ export async function getEntrepreneurStats() {
       stats: {
         total: totalCount || 0,
         byGender: genderCounts,
-        byState: stateCounts,
+        byParroquia: parroquiaCounts,
       },
     }
   } catch (error) {
