@@ -257,9 +257,7 @@ export function RegistrationWizard({
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-primary-foreground font-bold">📄</span>
-              </div>
+              <img src="https://i.imgur.com/ORK6EMJ.png" alt="Logo" className="w-10 h-10 rounded-lg" />
               <div>
                 <h1 className="text-xl font-bold">{isEditing ? 'Editando Emprendedor' : 'Registro de Emprendedor'}</h1>
                 <p className="text-sm text-muted-foreground">

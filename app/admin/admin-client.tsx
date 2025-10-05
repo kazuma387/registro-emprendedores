@@ -21,7 +21,6 @@ import {
   Trash2,
   BarChart3,
   FileText,
-  Plus,
   Filter,
   LogOut,
   Edit,
@@ -107,6 +106,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
   const [error, setError] = useState<string | null>(null)
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null)
+  const [loadingDeleteId, setLoadingDeleteId] = useState<string | null>(null)
 
   useEffect(() => {
     if (filters.state === "all") {
@@ -228,6 +228,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
 
   const handleDelete = async (id: string) => {
     if (confirm("¿Está seguro de que desea eliminar este registro?")) {
+      setLoadingDeleteId(id);
       try {
         const result = await deleteEntrepreneur(id)
         if (result.success) {
@@ -239,6 +240,8 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
       } catch (error) {
         console.error("Error deleting entrepreneur:", error)
         alert("Error al eliminar el registro")
+      } finally {
+        setLoadingDeleteId(null);
       }
     }
   }
@@ -309,9 +312,7 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
-                <Users className="w-6 h-6 text-primary-foreground" />
-              </div>
+              <img src="https://i.imgur.com/ORK6EMJ.png" alt="Logo" className="w-10 h-10 rounded-lg" />
               <div>
                 <h1 className="text-xl font-bold">Panel Administrativo</h1>
                 <p className="text-sm text-muted-foreground">Gestión de Registros de Emprendedores</p>
@@ -321,22 +322,17 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
               <Button variant="outline" onClick={handleSignOut} disabled={isSigningOut}>
                 {isSigningOut ? (
                   <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
-                    Cerrando sesión...
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                    <span className="hidden sm:inline sm:ml-2">Cerrando sesión...</span>
                   </>
                 ) : (
                   <>
-                    <LogOut className="w-4 h-4 mr-2" />
-                    Cerrar Sesión
+                    <LogOut className="w-4 h-4" />
+                    <span className="hidden sm:inline sm:ml-2">Cerrar Sesión</span>
                   </>
                 )}
               </Button>
-              <Button asChild>
-                <Link href="/registro">
-                  <Plus className="w-4 h-4 mr-2" />
-                  Nuevo Registro
-                </Link>
-              </Button>
+
             </div>
           </div>
         </div>
@@ -588,8 +584,17 @@ export default function AdminDashboardClient({ initialEntrepreneurs: rawInitialE
                                 <Edit className="h-4 w-4" />
                               )}
                             </Button>
-                            <Button variant="destructive" size="sm" onClick={() => handleDelete(entrepreneur.id)}>
-                              <Trash2 className="h-4 w-4" />
+                            <Button 
+                              variant="destructive" 
+                              size="sm" 
+                              onClick={() => handleDelete(entrepreneur.id)}
+                              disabled={loadingDeleteId === entrepreneur.id}
+                            >
+                              {loadingDeleteId === entrepreneur.id ? (
+                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current" />
+                              ) : (
+                                <Trash2 className="h-4 w-4" />
+                              )}
                             </Button>
                           </div>
                         </TableCell>
