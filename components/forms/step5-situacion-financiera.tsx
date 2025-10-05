@@ -125,10 +125,13 @@ export function Step5SituacionFinanciera({ data, onDataChange, onValidationChang
                 <SelectValue placeholder="Seleccione el rango de ingresos" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="menos-100">Menos de $100</SelectItem>
-                <SelectItem value="100-500">$100 - $500</SelectItem>
-                <SelectItem value="500-1000">$500 - $1000</SelectItem>
-                <SelectItem value="mas-1000">Más de $1000</SelectItem>
+                <SelectItem value="Menos de $100">Menos de $100</SelectItem>
+                <SelectItem value="$100 - $150">$100 - $150</SelectItem>
+                <SelectItem value="$150 - $200">$150 - $200</SelectItem>
+                <SelectItem value="$200 - $250">$200 - $250</SelectItem>
+                <SelectItem value="$300 - $400">$300 - $400</SelectItem>
+                <SelectItem value="$400 - $500">$400 - $500</SelectItem>
+                <SelectItem value="Más de $500">Más de $500</SelectItem>
               </SelectContent>
             </Select>
             {getFieldError("ingresos_mensuales") && (
