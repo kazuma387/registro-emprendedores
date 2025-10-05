@@ -67,7 +67,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-100 flex items-center justify-center p-4">
+    <div className="min-h-screen flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-2xl font-bold text-blue-900 mb-2">Sistema de Registro de Emprendedores</h1>
@@ -116,7 +116,14 @@ export default function RegisterPage() {
                 </div>
                 {error && <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">{error}</div>}
                 <Button type="submit" className="w-full" disabled={isLoading}>
-                  {isLoading ? "Creando cuenta..." : "Crear Cuenta"}
+                  {isLoading ? (
+                    <div className="flex items-center justify-center">
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current mr-2"></div>
+                      Creando cuenta...
+                    </div>
+                  ) : (
+                    "Crear Cuenta"
+                  )}
                 </Button>
               </div>
               <div className="mt-4 text-center text-sm">
