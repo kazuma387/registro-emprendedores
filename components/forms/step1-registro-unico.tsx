@@ -42,7 +42,7 @@ export function Step1RegistroUnico({ data, onDataChange, onValidationChange }: S
     }
     if (!data.email) {
       validationErrors.push({ field: "email", message: "El email es requerido" })
-    } else if (!/\S+@\S+\.\S+/.test(data.email)) {
+    } else if (!/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(data.email)) {
       validationErrors.push({ field: "email", message: "Formato de email inválido" })
     }
 

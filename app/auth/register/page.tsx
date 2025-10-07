@@ -17,14 +17,45 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null) // New state for warnings
   const [isLoading, setIsLoading] = useState(false)
   const router = useRouter()
 
+  const validateEmail = (emailInput: string) => {
+    setWarning(null) // Clear warning on new input
+
+    if (!emailInput) {
+      setEmailError("El correo es requerido")
+      return false
+    }
+
+    const emailRegex = /^[a-zA-Z0-9.!#$%&\'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/
+    if (!emailRegex.test(emailInput)) {
+      setEmailError("Formato de correo inválido")
+      return false
+    }
+
+    setEmailError(null) // Clear error if format is valid
+
+    // Non-blocking check for common domains
+    const commonDomains = ["gmail.com", "hotmail.com", "yahoo.com", "yahoo.es", "outlook.com"]
+    const domain = emailInput.split("@")[1]?.toLowerCase()
+
+    if (domain && !commonDomains.includes(domain)) {
+      setWarning("Verifica que el dominio (ej: gmail.com) esté bien escrito.")
+    }
+
+    return true // Return true as long as format is valid
+  }
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
-    const supabase = createClient()
-    setIsLoading(true)
-    setError(null)
+
+    if (!validateEmail(email)) {
+      setIsLoading(false)
+      return
+    }
 
     if (password !== confirmPassword) {
       setError("Las contraseñas no coinciden")
@@ -38,13 +69,16 @@ export default function RegisterPage() {
       return
     }
 
+    const supabase = createClient()
+    setIsLoading(true)
+    setError(null)
+
     try {
-      // Primero, verificar si el usuario ya existe en la tabla de autenticaciÃ³n
-      const userExists = await checkIfAuthUserExists(email);
+      const userExists = await checkIfAuthUserExists(email)
       if (userExists) {
-        setError("Este correo ya está registrado. Por favor, inicie sesión.");
-        setIsLoading(false);
-        return;
+        setError("Este correo ya está registrado. Por favor, inicie sesión.")
+        setIsLoading(false)
+        return
       }
 
       const { error } = await supabase.auth.signUp({
@@ -52,13 +86,13 @@ export default function RegisterPage() {
         password,
         options: {
           data: {
-            role: "user", // Set default role
+            role: "user",
           },
-          emailRedirectTo: `${window.location.origin}/`, // Redirect to home after email confirmation
+          emailRedirectTo: `${window.location.origin}/`,
         },
-      });
-      if (error) throw error;
-      router.push("/auth/register-success");
+      })
+      if (error) throw error
+      router.push("/auth/register-success")
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "Ocurrió un error")
     } finally {
@@ -91,8 +125,14 @@ export default function RegisterPage() {
                     placeholder="admin@ejemplo.com"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      validateEmail(e.target.value)
+                    }}
+                    className={emailError ? "border-destructive" : ""}
                   />
+                  {emailError && <p className="text-red-500 text-sm mt-1">{emailError}</p>}
+                  {warning && !emailError && <p className="text-yellow-600 text-sm mt-1">{warning}</p>}
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="password">Contraseña</Label>
